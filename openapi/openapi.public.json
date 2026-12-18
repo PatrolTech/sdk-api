@@ -1158,7 +1158,7 @@
             }
           },
           "400": {
-            "description": "Invalid role type"
+            "description": "`meta.errorCode: INVALID_ROLE_REQUEST`: invalid role type"
           },
           "402": {
             "description": "`code: USER_LIMIT_REACHED`: promoting a VIEWER to EDITOR or ADMIN would exceed the plan's `max_users`. The body carries `limit`, `currentUsage` and `upsell`. Nothing changes."
@@ -1306,7 +1306,7 @@
             }
           },
           "400": {
-            "description": "Missing email, LOCATION role without locationId, or the person already has a role on that scope (or the new account is invalid, e.g. without `name`)"
+            "description": "Missing email, LOCATION role without locationId, or the new account is invalid (e.g. without `name`). `meta.errorCode: ROLE_ALREADY_ASSIGNED`: the person already has a role on that scope; nothing is created or changed."
           },
           "402": {
             "description": "`code: USER_LIMIT_REACHED`: an EDITOR or ADMIN role would exceed the plan's `max_users`. The body carries `limit`, `currentUsage` and `upsell`. Nothing is created."
@@ -1524,7 +1524,14 @@
             }
           },
           "422": {
-            "description": "Invalid verificationMethod config for its type (e.g. a qr_static code over 1000 bytes, or VERIFICATION_CODE_IS_ACCESS_LINK when the qr_static code is a link of the guard app itself (its organization, login or install links), which the team app never records as a scan) or a type not implemented yet"
+            "description": "Invalid verificationMethod config for its type (e.g. a qr_static code over 1000 bytes, or VERIFICATION_CODE_IS_ACCESS_LINK when the qr_static code is a link of the guard app itself (its organization, login or install links), which the team app never records as a scan) or a type not implemented yet, or VERIFICATION_TYPE_NOT_CREATABLE when the method is a `geofence` (body below).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationTypeNotCreatable"
+                }
+              }
+            }
           }
         }
       }
@@ -1697,7 +1704,7 @@
       "post": {
         "operationId": "createLocationQrSheetLink",
         "summary": "Create a one-hour link to the printable QR sheet of a location",
-        "description": "The sheet holds one QR per finalized, non archived checkpoint with an active qr_static method, in creation order, 12 per A4 page. Each QR encodes the configured code (the checkpoint identifier when the code is empty or longer than 1,000 bytes); a checkpoint with nothing a scan would accept is left out. The PDF itself is not returned: open the link from `downloadQrSheet`.",
+        "description": "The sheet holds one QR per finalized, non archived checkpoint with an active qr_static method, in creation order, 12 per A4 page. Each QR encodes the configured code; a checkpoint whose code is empty or longer than 1,000 bytes is left out, because a scan accepts only the configured code. The PDF itself is not returned: open the link from `downloadQrSheet`.",
         "security": [
           {
             "bearerAuth": []
@@ -1749,6 +1756,68 @@
         }
       }
     },
+    "/api/locations/{locationId}/qr-sheet/email": {
+      "post": {
+        "operationId": "emailLocationQrSheet",
+        "summary": "Email the QR sheet of a location to the account itself",
+        "description": "Sends the same PDF as `createLocationQrSheetLink` attached (not the link, which expires) to the email of the caller, from the brand of the location and in the language of the caller. Limited to 5 emails per user and hour.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "locationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQrSheetBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailQrSheetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body does not match CreateQrSheetBody"
+          },
+          "403": {
+            "description": "The caller is not an EDITOR of the location (a role on an archived location does not count)"
+          },
+          "404": {
+            "description": "LOCATION_NOT_FOUND: no such location, or one without organization (errorCode in the response metadata)"
+          },
+          "422": {
+            "description": "NO_PRINTABLE_CHECKPOINTS: nothing to print; QR_SHEET_TOO_LARGE: more than 600 printable checkpoints, send `checkpointIds` to print a subset; or EMAIL_SUPPRESSED: the address of the account cannot receive email (errorCode in the response metadata)"
+          },
+          "423": {
+            "description": "ORGANIZATION_SUSPENDED: the organization of the location is suspended. Same body as any other 423 (see the contract description)."
+          },
+          "429": {
+            "description": "Too many emails: 5 per user and hour; errorCode RATE_LIMITED"
+          }
+        }
+      }
+    },
     "/api/qr-sheets/{token}": {
       "get": {
         "operationId": "downloadQrSheet",
@@ -1778,7 +1847,7 @@
             }
           },
           "403": {
-            "description": "QR_SHEET_ACCESS_REVOKED: the user is no longer active or no longer an EDITOR of the location (errorCode in the response metadata)"
+            "description": "QR_SHEET_ACCESS_REVOKED: the user is no longer active, cut their sessions after the link was issued (a password change), or is no longer an EDITOR of the location (errorCode in the response metadata)"
           },
           "410": {
             "description": "QR_SHEET_LINK_INVALID: tampered, forged, expired, malformed or unknown link, always the same answer (errorCode in the response metadata)"
@@ -3435,7 +3504,7 @@
             }
           },
           "400": {
-            "description": "`VALIDATION_ERROR`: the body does not match the schema"
+            "description": "`VALIDATION_ERROR`: the body does not match the schema. Or `meta.errorCode: PATROLLER_PHONE_INVALID` with `meta.problem` `tooShort` (fewer than 7 digits), `tooLong` (more than 15) or `missingCountryCode` (no `+`/`00` and not a Spanish national number: its country is not guessed). A valid one is stored in E.164 (`+34612345678`); an empty one clears it."
           },
           "403": {
             "description": "Not an EDITOR of the organization, or meta.errorCode AGENT_CANNOT_GRANT_ACCESS: an AI agent session (a token from `/oauth/agent-session`) never adds or restores a guard, whose app signs in with its identifier. Also without `organizationId` (`Organization could not be resolved`)"
@@ -3485,6 +3554,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`VALIDATION_ERROR`: the body does not match the schema. Or `meta.errorCode: PATROLLER_PHONE_INVALID` with `meta.problem` `tooShort` (fewer than 7 digits), `tooLong` (more than 15) or `missingCountryCode` (no `+`/`00` and not a Spanish national number: its country is not guessed). A valid one is stored in E.164 (`+34612345678`); an empty one clears it."
           },
           "404": {
             "description": "Patroller not found"
@@ -3775,6 +3847,20 @@
             "required": false,
             "description": "`counted` = every scan except `rejected` (what the round and the scan certificate count); also applies to rows redacted by retention, which carry no status",
             "name": "validationStatus",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "With `true`, leaves out the scans marked as test scans (made with the test scan link). Only that mark leaves a scan out: the patroller's email never does, so a guard who shares a manager's email is listed and counted like any other. Reports and certificates do not count marked scans. By default (or `false`) they are listed, and `isOwnTest` is `true` only on the caller's own test patroller's scans, not on those of the other managers. Combine with `validationStatus=counted` to get exactly what the scan certificate counts when it is created with `excludeOwnTest`"
+            },
+            "required": false,
+            "description": "With `true`, leaves out the scans marked as test scans (made with the test scan link). Only that mark leaves a scan out: the patroller's email never does, so a guard who shares a manager's email is listed and counted like any other. Reports and certificates do not count marked scans. By default (or `false`) they are listed, and `isOwnTest` is `true` only on the caller's own test patroller's scans, not on those of the other managers. Combine with `validationStatus=counted` to get exactly what the scan certificate counts when it is created with `excludeOwnTest`",
+            "name": "excludeOwnTest",
             "in": "query"
           }
         ],
@@ -5315,6 +5401,31 @@
           "error"
         ]
       },
+      "VerificationTypeNotCreatable": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "VERIFICATION_TYPE_NOT_CREATABLE"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "code"
+        ]
+      },
       "UpdateCheckpointBody": {
         "type": "object",
         "properties": {
@@ -5646,6 +5757,24 @@
           "expiresAt",
           "checkpointCount",
           "pageCount"
+        ]
+      },
+      "EmailQrSheetResponse": {
+        "type": "object",
+        "properties": {
+          "checkpointCount": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "sentTo": {
+            "type": "string",
+            "description": "The address of the account the email went to, masked (a•••@example.com)."
+          }
+        },
+        "required": [
+          "checkpointCount",
+          "sentTo"
         ]
       },
       "AccessLogsListResponse": {
@@ -7349,6 +7478,11 @@
                   "type": "string",
                   "nullable": true
                 },
+                "phoneNeedsReview": {
+                  "type": "boolean",
+                  "nullable": true,
+                  "description": "The stored phone is not in E.164 (it predates the validation, or cannot be read): ask for it again. Never send the guard access by WhatsApp while it is `true`. `null` when the visibility policy hides contact data."
+                },
                 "organizationId": {
                   "type": "string",
                   "format": "uuid"
@@ -7383,6 +7517,7 @@
                 "id",
                 "name",
                 "identifier",
+                "phoneNeedsReview",
                 "organizationId",
                 "createdAt",
                 "status"
@@ -7454,6 +7589,11 @@
             "type": "string",
             "nullable": true
           },
+          "phoneNeedsReview": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The stored phone is not in E.164 (it predates the validation, or cannot be read): ask for it again. Never send the guard access by WhatsApp while it is `true`. `null` when the visibility policy hides contact data."
+          },
           "organizationId": {
             "type": "string",
             "format": "uuid"
@@ -7488,6 +7628,7 @@
           "id",
           "name",
           "identifier",
+          "phoneNeedsReview",
           "organizationId",
           "createdAt",
           "status"
@@ -7716,6 +7857,10 @@
           },
           "totalPages": {
             "type": "integer"
+          },
+          "hasScheduledRoutes": {
+            "type": "boolean",
+            "description": "Some active, non-archived route of the organization (or of `locationId`, when sent) has a time window, whatever the page. Lets a client know whether \"a guard did not scan on time\" can happen without fetching every route."
           }
         }
       },
@@ -8300,6 +8445,24 @@
                   "connectionType",
                   "connectionDownlink"
                 ]
+              },
+              "patrollerLocationMismatch": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pass",
+                      "fail",
+                      "skipped"
+                    ],
+                    "description": "Only `fail` is recorded: the patroller who made the scan is not assigned to the location of the checkpoint. The scan is flagged for review, never rejected. The rule is not stored when the patroller is assigned."
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "description": "Patroller ↔ location assignment check. Present only when it failed; it carries no further data (compare the patroller assignments with the location of the checkpoint)."
               }
             },
             "required": [
@@ -8322,6 +8485,39 @@
           },
           "redacted": {
             "type": "boolean"
+          },
+          "isOwnTest": {
+            "type": "boolean"
+          },
+          "checkpointId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "checkpointCoordinates": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "latitude",
+              "longitude"
+            ]
+          },
+          "gpsLimitMeters": {
+            "type": "number",
+            "nullable": true
+          },
+          "receivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
           }
         },
         "required": [
@@ -8335,7 +8531,8 @@
           "fraudFlags",
           "validationStatus",
           "validationReason",
-          "redacted"
+          "redacted",
+          "isOwnTest"
         ]
       },
       "RouteRound": {
