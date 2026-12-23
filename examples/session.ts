@@ -36,14 +36,16 @@ export function createUserClient(getOAuthToken: () => Promise<string>): ApiClien
     return opening;
   };
 
+  const justOpened = () => !!current && Date.now() - current.openedAt < JUST_OPENED_MS;
+
   return createApiClient({
     baseUrl: 'https://api.patroltech.online',
     getAccessToken: () =>
-      current && Date.now() < current.expiresAt - RENEW_BEFORE_MS ? current.token : open(),
+      current && (justOpened() || Date.now() < current.expiresAt - RENEW_BEFORE_MS)
+        ? current.token
+        : open(),
     // A 401 can arrive after another request has already renewed the session: use that one.
     onUnauthorized: () =>
-      current && !opening && Date.now() - current.openedAt < JUST_OPENED_MS
-        ? Promise.resolve(current.token)
-        : open(),
+      current && !opening && justOpened() ? Promise.resolve(current.token) : open(),
   });
 }

@@ -42,8 +42,13 @@ const tokens = (n: number) => ({
   refresh_token: `refresh-${n}`,
   scope: 'read',
 });
-const agentSession = (token: string) =>
-  json({ token, expires_at: Math.floor(Date.now() / 1000) + 900, scope: 'read', user_id: 'u1' });
+const agentSession = (token: string, seconds = 900) =>
+  json({
+    token,
+    expires_at: Math.floor(Date.now() / 1000) + seconds,
+    scope: 'read',
+    user_id: 'u1',
+  });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -191,6 +196,16 @@ describe('session.ts', () => {
     vi.setSystemTime(Date.now() + 5 * 60_000);
     await Promise.all([1, 2, 3, 4, 5].map(() => routes(client)));
     expect(opened).toBe(2);
+  });
+
+  it('does not open a session per request when the sessions are short', async () => {
+    let opened = 0;
+    mockApi(({ url }) =>
+      url.pathname === '/oauth/agent-session' ? agentSession(`session-${++opened}`, 50) : empty()
+    );
+    const client = createUserClient(async () => 'access-1');
+    for (let i = 0; i < 5; i += 1) await routes(client);
+    expect(opened).toBe(1);
   });
 
   it('tries again after a failed attempt to open the session', async () => {
