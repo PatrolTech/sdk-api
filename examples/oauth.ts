@@ -4,6 +4,7 @@ import {
   getStartOAuthAuthorizationUrl,
   registerOAuthClient,
   requestOAuthToken,
+  revokeOAuthToken,
 } from '@patroltech/sdk-api';
 
 const baseUrl = 'https://api.patroltech.online';
@@ -90,4 +91,28 @@ export async function openApiSession(
   const response = await createOAuthAgentSession(oauthClient.init());
   if (response.status !== 200) throw new Error('Could not open an API session');
   return { token: response.data.token, expiresAt: response.data.expires_at };
+}
+
+/**
+ * Later, when the access token expires: trade the refresh token for a new pair. Store both; the
+ * refresh token you sent is no longer the one to use.
+ */
+export async function refreshTokens(
+  clientId: string,
+  refreshToken: string
+): Promise<{ accessToken: string; refreshToken: string }> {
+  const response = await requestOAuthToken(
+    { grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken },
+    anonymous.init()
+  );
+  if (response.status !== 200) throw new Error('Token refresh failed');
+  return { accessToken: response.data.access_token, refreshToken: response.data.refresh_token };
+}
+
+/** When the user disconnects your integration: revoke the grant and delete the stored tokens. */
+export async function disconnect(clientId: string, refreshToken: string): Promise<void> {
+  await revokeOAuthToken(
+    { token: refreshToken, token_type_hint: 'refresh_token', client_id: clientId },
+    anonymous.init()
+  );
 }
