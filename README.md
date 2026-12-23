@@ -62,12 +62,12 @@ If several requests can fail at once, share one renewal between them instead of 
 
 ### Examples
 
-| File                                                   | What it shows                                                                                 |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| [`examples/oauth.ts`](./examples/oauth.ts)             | OAuth with PKCE from registration to an API session, refreshing the tokens and disconnecting. |
-| [`examples/quick-start.ts`](./examples/quick-start.ts) | Global configuration, one request and error handling.                                         |
-| [`examples/session.ts`](./examples/session.ts)         | One client per user for a server, with the API session opened and renewed when needed.        |
-| [`examples/list-all.ts`](./examples/list-all.ts)       | Every scan of a period, page by page.                                                         |
+| File                                                   | What it shows                                                                                                   |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| [`examples/oauth.ts`](./examples/oauth.ts)             | OAuth with PKCE from registration to an API session, refreshing the tokens and disconnecting.                   |
+| [`examples/quick-start.ts`](./examples/quick-start.ts) | Global configuration, one request and error handling.                                                           |
+| [`examples/session.ts`](./examples/session.ts)         | One client per user for a server: opens the API session and renews it before it expires, once for all requests. |
+| [`examples/list-all.ts`](./examples/list-all.ts)       | The scans of a period, page by page.                                                                            |
 
 CI type-checks them and runs them against a mocked API (`examples/examples.spec.ts`).
 

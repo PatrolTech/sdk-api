@@ -111,7 +111,10 @@ export async function refreshTokens(
   return { accessToken: response.data.access_token, refreshToken: response.data.refresh_token };
 }
 
-/** When the user disconnects your integration: revoke the refresh token and delete what you stored. */
+/**
+ * When the user disconnects your integration: this ends the user's whole connection with this
+ * client. Delete the tokens you stored.
+ */
 export async function disconnect(clientId: string, refreshToken: string): Promise<void> {
   await revokeOAuthToken(
     { token: refreshToken, token_type_hint: 'refresh_token', client_id: clientId },

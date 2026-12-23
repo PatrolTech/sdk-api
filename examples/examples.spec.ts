@@ -15,7 +15,7 @@ import { printRoutes } from './quick-start';
 import { createUserClient } from './session';
 
 /** What the API answers in these tests: the shapes of openapi.public.json, never the real API. */
-type Handler = (request: { url: URL; bearer?: string; body?: any }) => Response;
+type Handler = (request: { url: URL; bearer?: string; body?: any }) => Response | Promise<Response>;
 
 function mockApi(handler: Handler) {
   const calls: { method: string; path: string; bearer?: string; body?: any }[] = [];
@@ -43,7 +43,7 @@ const tokens = (n: number) => ({
   scope: 'read',
 });
 const agentSession = (token: string) =>
-  json({ token, expires_at: 1_800_000_000, scope: 'read', user_id: 'u1' });
+  json({ token, expires_at: Math.floor(Date.now() / 1000) + 900, scope: 'read', user_id: 'u1' });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -144,43 +144,64 @@ describe('quick-start.ts', () => {
 });
 
 describe('session.ts', () => {
-  it('shares one session, and one renewal, between simultaneous requests', async () => {
+  const empty = () => ok({ results: [], count: 0, totalPages: 0 });
+  const routes = (client: ReturnType<typeof createUserClient>) =>
+    listRoutes({ organizationId: 'org1' }, client.init());
+
+  afterEach(() => vi.useRealTimers());
+
+  it('opens one session for simultaneous requests and renews it before it expires', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let opened = 0;
+    const calls = mockApi(({ url }) =>
+      url.pathname === '/oauth/agent-session' ? agentSession(`session-${++opened}`) : empty()
+    );
+    let oauthToken = 'access-1';
+    const client = createUserClient(async () => oauthToken);
+
+    await Promise.all([routes(client), routes(client), routes(client)]);
+    expect(opened).toBe(1);
+
+    oauthToken = 'access-2'; // refreshed in the meantime
+    vi.setSystemTime(Date.now() + 14.5 * 60_000);
+    await Promise.all([routes(client), routes(client)]);
+    expect(opened).toBe(2);
+    expect(calls.filter((c) => c.path === '/oauth/agent-session').map((c) => c.bearer)).toEqual([
+      'access-1',
+      'access-2',
+    ]);
+    expect(calls[calls.length - 1].bearer).toBe('session-2');
+  });
+
+  it('shares one renewal between 401s, also those that arrive after it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     let opened = 0;
     let valid = 'session-1';
-    const calls = mockApi(({ url, bearer }) => {
-      if (url.pathname === '/oauth/agent-session') {
-        expect(bearer).toBe('access-1');
-        return agentSession(`session-${++opened}`);
-      }
-      return bearer === valid
-        ? ok({ results: [], count: 0, totalPages: 0 })
-        : json({ success: false, message: 'expired' }, 401);
+    let delay = 0;
+    mockApi(async ({ url, bearer }) => {
+      if (url.pathname === '/oauth/agent-session') return agentSession(`session-${++opened}`);
+      if (bearer === valid) return empty();
+      await new Promise((resolve) => setTimeout(resolve, (delay += 5)));
+      return json({ success: false, message: 'revoked' }, 401);
     });
-    const client = createUserClient('access-1');
-    const threeAtOnce = () =>
-      Promise.all([1, 2, 3].map(() => listRoutes({ organizationId: 'org1' }, client.init())));
+    const client = createUserClient(async () => 'access-1');
+    await routes(client);
 
-    await threeAtOnce();
-    expect(opened).toBe(1);
-    valid = 'session-2';
-    await threeAtOnce();
+    valid = 'session-2'; // the API ends the first session before its time
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await Promise.all([1, 2, 3, 4, 5].map(() => routes(client)));
     expect(opened).toBe(2);
-    expect(calls[calls.length - 1].bearer).toBe('session-2');
   });
 
   it('tries again after a failed attempt to open the session', async () => {
     let attempts = 0;
     mockApi(({ url }) => {
-      if (url.pathname !== '/oauth/agent-session') return ok({ results: [] });
+      if (url.pathname !== '/oauth/agent-session') return empty();
       return ++attempts === 1 ? json({ error: 'server_error' }, 500) : agentSession('session-1');
     });
-    const client = createUserClient('access-1');
-    await expect(listRoutes({ organizationId: 'org1' }, client.init())).rejects.toMatchObject({
-      status: 500,
-    });
-    await expect(listRoutes({ organizationId: 'org1' }, client.init())).resolves.toMatchObject({
-      status: 200,
-    });
+    const client = createUserClient(async () => 'access-1');
+    await expect(routes(client)).rejects.toMatchObject({ status: 500 });
+    await expect(routes(client)).resolves.toMatchObject({ status: 200 });
   });
 });
 
@@ -189,19 +210,29 @@ describe('list-all.ts', () => {
   const setUp = () =>
     mockApi(({ url }) => {
       if (url.pathname === '/oauth/agent-session') return agentSession('session-1');
-      expect(url.searchParams.get('dateFrom')).toBe('2026-12-01T00:00:00.000Z');
+      const { page: _page, ...query } = Object.fromEntries(url.searchParams);
+      expect(query).toEqual({
+        organizationId: 'org1',
+        dateFrom: '2026-12-01T00:00:00.000Z',
+        dateTo: '2026-12-31T23:59:59.999Z',
+        limit: '100',
+      });
       return ok({
         results: pages[Number(url.searchParams.get('page')) - 1],
         count: 3,
         totalPages: 2,
       });
     });
-  const december = [new Date('2026-12-01'), new Date('2027-01-01')] as const;
+  const december = [new Date('2026-12-01'), new Date('2026-12-31T23:59:59.999Z')] as const;
 
   it('goes through every page', async () => {
     const calls = setUp();
     const ids: unknown[] = [];
-    for await (const scan of allScans(createUserClient('access-1'), 'org1', ...december)) {
+    for await (const scan of allScans(
+      createUserClient(async () => 'access-1'),
+      'org1',
+      ...december
+    )) {
       ids.push(scan.id);
     }
     expect(ids).toEqual(['a', 'b', 'c']);
@@ -210,7 +241,12 @@ describe('list-all.ts', () => {
 
   it('does not ask for the next page when the caller stops', async () => {
     const calls = setUp();
-    for await (const _scan of allScans(createUserClient('access-1'), 'org1', ...december)) break;
+    for await (const _scan of allScans(
+      createUserClient(async () => 'access-1'),
+      'org1',
+      ...december
+    ))
+      break;
     expect(calls.filter((c) => c.path === '/api/scans')).toHaveLength(1);
   });
 });

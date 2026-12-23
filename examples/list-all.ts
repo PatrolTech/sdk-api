@@ -1,10 +1,13 @@
 import { listScans, type ApiClient, type ScanListItem } from '@patroltech/sdk-api';
 
 /**
- * Every scan of an organization in a period, page by page: the next page is only requested when
+ * The scans of an organization in a period, page by page: the next page is only requested when
  * the loop gets there, so stopping early saves requests.
  *
- *     for await (const scan of allScans(createUserClient(accessToken), organizationId, from, to)) …
+ *     for await (const scan of allScans(createUserClient(getOAuthToken), organizationId, from, to)) …
+ *
+ * Both ends are included. Pages are numbered, so scans that arrive while you read can move others
+ * to the next page: ask for a period that has already ended, and drop repeated ids.
  */
 export async function* allScans(
   client: ApiClient,
