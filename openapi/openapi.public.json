@@ -214,11 +214,11 @@
         }
       }
     },
-    "/api/routes/{routeId}/timewindows": {
-      "post": {
-        "operationId": "addTimeWindowToRoute",
-        "summary": "Add time window to route",
-        "description": "**TIMEZONE CONTRACT**: `startTime`/`endTime` are UTC `HH:MM` and `days`\nare ISO weekdays in UTC. The client converts local time → UTC before\nsending; the backend never converts them.\n\nSend `timezone` (IANA, e.g. \"Europe/Madrid\") with the zone the times\nwere converted from: the backend stores it with the current UTC offset\nand re-projects the UTC times at every DST change so the window keeps\nits local time. Without it the window is never realigned. If the route\nalready has a stored zone, that one wins and the window's `timezone` is\nignored.\n",
+    "/api/routes/{id}/active": {
+      "patch": {
+        "operationId": "toggleRouteActive",
+        "summary": "Toggle route active state",
+        "description": "A route without checkpoints cannot be activated (400 `ROUTE_HAS_NO_CHECKPOINTS`), nor an archived one (409 `ROUTE_ARCHIVED`: unarchive it first); deactivating it is always allowed.",
         "security": [
           {
             "bearerAuth": []
@@ -227,7 +227,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "routeId",
+            "name": "id",
             "required": true,
             "schema": {
               "type": "string"
@@ -239,65 +239,51 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AddTimeWindowBody"
+                "$ref": "#/components/schemas/ToggleRouteActiveBody"
               }
             }
           }
         },
         "responses": {
-          "201": {
-            "description": "Time window added to route",
+          "200": {
+            "description": "Route updated",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiSuccessRouteTimeWindow"
+                  "$ref": "#/components/schemas/ApiSuccessRoute"
                 }
               }
             }
           },
           "400": {
-            "description": "The new window overlaps one the route already has: `code` is `TIME_WINDOWS_OVERLAP` and `data.windows` carries both conflicting windows (UTC). Also returned when `timezone` is not a valid IANA zone, as a plain error whose `message` is `Invalid timezone: <zone>` (no `code`). Nothing is created.",
+            "description": "`code: ROUTE_HAS_NO_CHECKPOINTS`: the route has no checkpoints and cannot be activated. Nothing is changed.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeWindowsOverlapResponse"
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/routes/timewindows/{timeWindowId}": {
-      "delete": {
-        "operationId": "removeTimeWindowFromRoute",
-        "summary": "Remove time window from route",
-        "description": "Needs EDITOR on the route's location (or in its organization). A route with a location also needs its organization linked to that location as `owner` or `provider`.",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "path",
-            "name": "timeWindowId",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Time window removed from route"
-          },
-          "403": {
-            "description": "No EDITOR role on the route's location (nor in its organization), the route's organization is not linked to its location as `owner` or `provider`, or `meta.errorCode: AGENT_WRITE_NOT_ALLOWED`: an AI agent session (a token from `/oauth/agent-session`) never makes this write, even with the write scope"
           },
           "404": {
-            "description": "Time window not found, or its route no longer exists"
+            "description": "Route not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`code: ROUTE_ARCHIVED`: the route is archived and cannot be activated. Nothing is changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteArchiveConflict"
+                }
+              }
+            }
           }
         }
       }
@@ -502,11 +488,11 @@
         }
       }
     },
-    "/api/routes/{id}/active": {
-      "patch": {
-        "operationId": "toggleRouteActive",
-        "summary": "Toggle route active state",
-        "description": "A route without checkpoints cannot be activated (400 `ROUTE_HAS_NO_CHECKPOINTS`), nor an archived one (409 `ROUTE_ARCHIVED`: unarchive it first); deactivating it is always allowed.",
+    "/api/routes/{routeId}/timewindows": {
+      "post": {
+        "operationId": "addTimeWindowToRoute",
+        "summary": "Add time window to route",
+        "description": "**TIMEZONE CONTRACT**: `startTime`/`endTime` are UTC `HH:MM` and `days`\nare ISO weekdays in UTC. The client converts local time → UTC before\nsending; the backend never converts them.\n\nSend `timezone` (IANA, e.g. \"Europe/Madrid\") with the zone the times\nwere converted from: the backend stores it with the current UTC offset\nand re-projects the UTC times at every DST change so the window keeps\nits local time. Without it the window is never realigned. If the route\nalready has a stored zone, that one wins and the window's `timezone` is\nignored.\n",
         "security": [
           {
             "bearerAuth": []
@@ -515,7 +501,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "id",
+            "name": "routeId",
             "required": true,
             "schema": {
               "type": "string"
@@ -527,51 +513,65 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ToggleRouteActiveBody"
+                "$ref": "#/components/schemas/AddTimeWindowBody"
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "Route updated",
+          "201": {
+            "description": "Time window added to route",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiSuccessRoute"
+                  "$ref": "#/components/schemas/ApiSuccessRouteTimeWindow"
                 }
               }
             }
           },
           "400": {
-            "description": "`code: ROUTE_HAS_NO_CHECKPOINTS`: the route has no checkpoints and cannot be activated. Nothing is changed.",
+            "description": "The new window overlaps one the route already has: `code` is `TIME_WINDOWS_OVERLAP` and `data.windows` carries both conflicting windows (UTC). Also returned when `timezone` is not a valid IANA zone, as a plain error whose `message` is `Invalid timezone: <zone>` (no `code`). Nothing is created.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/TimeWindowsOverlapResponse"
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/routes/timewindows/{timeWindowId}": {
+      "delete": {
+        "operationId": "removeTimeWindowFromRoute",
+        "summary": "Remove time window from route",
+        "description": "Needs EDITOR on the route's location (or in its organization). A route with a location also needs its organization linked to that location as `owner` or `provider`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timeWindowId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Time window removed from route"
+          },
+          "403": {
+            "description": "No EDITOR role on the route's location (nor in its organization), the route's organization is not linked to its location as `owner` or `provider`, or `meta.errorCode: AGENT_WRITE_NOT_ALLOWED`: an AI agent session (a token from `/oauth/agent-session`) never makes this write, even with the write scope"
           },
           "404": {
-            "description": "Route not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`code: ROUTE_ARCHIVED`: the route is archived and cannot be activated. Nothing is changed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RouteArchiveConflict"
-                }
-              }
-            }
+            "description": "Time window not found, or its route no longer exists"
           }
         }
       }
@@ -1158,7 +1158,7 @@
             }
           },
           "400": {
-            "description": "Invalid role type"
+            "description": "`meta.errorCode: INVALID_ROLE_REQUEST`: invalid role type"
           },
           "402": {
             "description": "`code: USER_LIMIT_REACHED`: promoting a VIEWER to EDITOR or ADMIN would exceed the plan's `max_users`. The body carries `limit`, `currentUsage` and `upsell`. Nothing changes."
@@ -1306,7 +1306,7 @@
             }
           },
           "400": {
-            "description": "Missing email, LOCATION role without locationId, or the person already has a role on that scope (or the new account is invalid, e.g. without `name`)"
+            "description": "Missing email, LOCATION role without locationId, or the new account is invalid (e.g. without `name`). `meta.errorCode: ROLE_ALREADY_ASSIGNED`: the person already has a role on that scope; nothing is created or changed."
           },
           "402": {
             "description": "`code: USER_LIMIT_REACHED`: an EDITOR or ADMIN role would exceed the plan's `max_users`. The body carries `limit`, `currentUsage` and `upsell`. Nothing is created."
@@ -1450,6 +1450,20 @@
             "required": false,
             "name": "includeArchived",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "light"
+              ],
+              "description": "`light` leaves out `fraudRules` and sends an empty `verificationMethod.config`, for long lists and maps; read a method from `GET /api/checkpoints/{id}/verification-methods`."
+            },
+            "required": false,
+            "description": "`light` leaves out `fraudRules` and sends an empty `verificationMethod.config`, for long lists and maps; read a method from `GET /api/checkpoints/{id}/verification-methods`.",
+            "name": "view",
+            "in": "query"
           }
         ],
         "responses": {
@@ -1524,7 +1538,14 @@
             }
           },
           "422": {
-            "description": "Invalid verificationMethod config for its type (e.g. a qr_static code over 1000 bytes, or VERIFICATION_CODE_IS_ACCESS_LINK when the qr_static code is a link of the guard app itself (its organization, login or install links), which the team app never records as a scan) or a type not implemented yet"
+            "description": "Invalid verificationMethod config for its type (e.g. a qr_static code over 1000 bytes, or VERIFICATION_CODE_IS_ACCESS_LINK when the qr_static code is a link of the guard app itself (its organization, login or install links), which the team app never records as a scan) or a type not implemented yet, or VERIFICATION_TYPE_NOT_CREATABLE when the method is a `geofence` (body below).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationTypeNotCreatable"
+                }
+              }
+            }
           }
         }
       }
@@ -1697,7 +1718,7 @@
       "post": {
         "operationId": "createLocationQrSheetLink",
         "summary": "Create a one-hour link to the printable QR sheet of a location",
-        "description": "The sheet holds one QR per finalized, non archived checkpoint with an active qr_static method, in creation order, 12 per A4 page. Each QR encodes the configured code (the checkpoint identifier when the code is empty or longer than 1,000 bytes); a checkpoint with nothing a scan would accept is left out. The PDF itself is not returned: open the link from `downloadQrSheet`.",
+        "description": "The sheet holds one QR per finalized, non archived checkpoint with an active qr_static method, in creation order, 12 per A4 page. Each QR encodes the configured code; a checkpoint whose code is empty or longer than 1,000 bytes is left out, because a scan accepts only the configured code. The PDF itself is not returned: open the link from `downloadQrSheet`.",
         "security": [
           {
             "bearerAuth": []
@@ -1749,6 +1770,68 @@
         }
       }
     },
+    "/api/locations/{locationId}/qr-sheet/email": {
+      "post": {
+        "operationId": "emailLocationQrSheet",
+        "summary": "Email the QR sheet of a location to the account itself",
+        "description": "Sends the same PDF as `createLocationQrSheetLink` attached (not the link, which expires) to the email of the caller, from the brand of the location and in the language of the caller. Limited to 5 emails per user and hour.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "locationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQrSheetBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Email sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailQrSheetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body does not match CreateQrSheetBody"
+          },
+          "403": {
+            "description": "The caller is not an EDITOR of the location (a role on an archived location does not count)"
+          },
+          "404": {
+            "description": "LOCATION_NOT_FOUND: no such location, or one without organization (errorCode in the response metadata)"
+          },
+          "422": {
+            "description": "NO_PRINTABLE_CHECKPOINTS: nothing to print; QR_SHEET_TOO_LARGE: more than 600 printable checkpoints, send `checkpointIds` to print a subset; or EMAIL_SUPPRESSED: the address of the account cannot receive email (errorCode in the response metadata)"
+          },
+          "423": {
+            "description": "ORGANIZATION_SUSPENDED: the organization of the location is suspended. Same body as any other 423 (see the contract description)."
+          },
+          "429": {
+            "description": "Too many emails: 5 per user and hour; errorCode RATE_LIMITED"
+          }
+        }
+      }
+    },
     "/api/qr-sheets/{token}": {
       "get": {
         "operationId": "downloadQrSheet",
@@ -1778,7 +1861,7 @@
             }
           },
           "403": {
-            "description": "QR_SHEET_ACCESS_REVOKED: the user is no longer active or no longer an EDITOR of the location (errorCode in the response metadata)"
+            "description": "QR_SHEET_ACCESS_REVOKED: the user is no longer active, cut their sessions after the link was issued (a password change), or is no longer an EDITOR of the location (errorCode in the response metadata)"
           },
           "410": {
             "description": "QR_SHEET_LINK_INVALID: tampered, forged, expired, malformed or unknown link, always the same answer (errorCode in the response metadata)"
@@ -3435,7 +3518,7 @@
             }
           },
           "400": {
-            "description": "`VALIDATION_ERROR`: the body does not match the schema"
+            "description": "`VALIDATION_ERROR`: the body does not match the schema. Or `meta.errorCode: PATROLLER_PHONE_INVALID` with `meta.problem` `tooShort` (fewer than 7 digits), `tooLong` (more than 15) or `missingCountryCode` (no `+`/`00` and not a Spanish national number: its country is not guessed). A valid one is stored in E.164 (`+34612345678`); an empty one clears it."
           },
           "403": {
             "description": "Not an EDITOR of the organization, or meta.errorCode AGENT_CANNOT_GRANT_ACCESS: an AI agent session (a token from `/oauth/agent-session`) never adds or restores a guard, whose app signs in with its identifier. Also without `organizationId` (`Organization could not be resolved`)"
@@ -3485,6 +3568,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "`VALIDATION_ERROR`: the body does not match the schema. Or `meta.errorCode: PATROLLER_PHONE_INVALID` with `meta.problem` `tooShort` (fewer than 7 digits), `tooLong` (more than 15) or `missingCountryCode` (no `+`/`00` and not a Spanish national number: its country is not guessed). A valid one is stored in E.164 (`+34612345678`); an empty one clears it."
           },
           "404": {
             "description": "Patroller not found"
@@ -3776,6 +3862,20 @@
             "description": "`counted` = every scan except `rejected` (what the round and the scan certificate count); also applies to rows redacted by retention, which carry no status",
             "name": "validationStatus",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "With `true`, leaves out the scans marked as test scans (made with the test scan link). Only that mark leaves a scan out: the patroller's email never does, so a guard who shares a manager's email is listed and counted like any other. Reports and certificates do not count marked scans. By default (or `false`) they are listed, and `isOwnTest` is `true` only on the caller's own test scans, not on those of the other managers. Combine with `validationStatus=counted` to get exactly what the scan certificate counts when it is created with `excludeOwnTest`"
+            },
+            "required": false,
+            "description": "With `true`, leaves out the scans marked as test scans (made with the test scan link). Only that mark leaves a scan out: the patroller's email never does, so a guard who shares a manager's email is listed and counted like any other. Reports and certificates do not count marked scans. By default (or `false`) they are listed, and `isOwnTest` is `true` only on the caller's own test scans, not on those of the other managers. Combine with `validationStatus=counted` to get exactly what the scan certificate counts when it is created with `excludeOwnTest`",
+            "name": "excludeOwnTest",
+            "in": "query"
           }
         ],
         "responses": {
@@ -3836,36 +3936,21 @@
       "ApiSuccessRouteCheckpoint": {
         "$ref": "#/components/schemas/RouteCheckpoint"
       },
-      "AddTimeWindowBody": {
+      "ToggleRouteActiveBody": {
         "type": "object",
         "required": [
-          "startTime",
-          "endTime",
-          "days"
+          "isActive"
         ],
         "properties": {
-          "startTime": {
-            "type": "string"
-          },
-          "endTime": {
-            "type": "string"
-          },
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "integer"
-            }
-          },
-          "timezone": {
-            "type": "string",
-            "description": "IANA timezone the window was configured in (e.g. \"Europe/Madrid\"). Times stay UTC; this records which local time they came from so the backend can re-project them when the offset changes (DST)."
+          "isActive": {
+            "type": "boolean"
           }
         }
       },
-      "ApiSuccessRouteTimeWindow": {
-        "$ref": "#/components/schemas/RouteTimeWindow"
+      "ApiSuccessRoute": {
+        "$ref": "#/components/schemas/Route"
       },
-      "TimeWindowsOverlapResponse": {
+      "RouteArchiveConflict": {
         "type": "object",
         "required": [
           "success",
@@ -3873,6 +3958,7 @@
           "code",
           "data"
         ],
+        "description": "409 of creating, updating, deleting, archiving, unarchiving or activating a route. `code` is at the top level; LOCATION_ARCHIVED means the location of the route, or the one an update assigns to a route without one, is archived.",
         "properties": {
           "success": {
             "type": "boolean",
@@ -3886,32 +3972,19 @@
           "code": {
             "type": "string",
             "enum": [
-              "TIME_WINDOWS_OVERLAP"
+              "ROUTE_HAS_HISTORY",
+              "ROUTE_ALREADY_ARCHIVED",
+              "ROUTE_NOT_ARCHIVED",
+              "ROUTE_ARCHIVED",
+              "LOCATION_ARCHIVED"
             ]
           },
           "data": {
             "type": "object",
-            "required": [
-              "code",
-              "windows"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "TIME_WINDOWS_OVERLAP"
-                ]
-              },
-              "windows": {
-                "type": "array",
-                "description": "The two conflicting windows (UTC), in the order they were checked.",
-                "minItems": 2,
-                "maxItems": 2,
-                "items": {
-                  "$ref": "#/components/schemas/AddTimeWindowBody"
-                }
-              }
-            }
+            "nullable": true
+          },
+          "error": {
+            "type": "string"
           }
         }
       },
@@ -3985,7 +4058,7 @@
           }
         }
       },
-      "RouteArchiveConflict": {
+      "TimeWindowsOverlapResponse": {
         "type": "object",
         "required": [
           "success",
@@ -3993,7 +4066,6 @@
           "code",
           "data"
         ],
-        "description": "409 of creating, updating, deleting, archiving, unarchiving or activating a route. `code` is at the top level; LOCATION_ARCHIVED means the location of the route, or the one an update assigns to a route without one, is archived.",
         "properties": {
           "success": {
             "type": "boolean",
@@ -4007,19 +4079,32 @@
           "code": {
             "type": "string",
             "enum": [
-              "ROUTE_HAS_HISTORY",
-              "ROUTE_ALREADY_ARCHIVED",
-              "ROUTE_NOT_ARCHIVED",
-              "ROUTE_ARCHIVED",
-              "LOCATION_ARCHIVED"
+              "TIME_WINDOWS_OVERLAP"
             ]
           },
           "data": {
             "type": "object",
-            "nullable": true
-          },
-          "error": {
-            "type": "string"
+            "required": [
+              "code",
+              "windows"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "TIME_WINDOWS_OVERLAP"
+                ]
+              },
+              "windows": {
+                "type": "array",
+                "description": "The two conflicting windows (UTC), in the order they were checked.",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "$ref": "#/components/schemas/AddTimeWindowBody"
+                }
+              }
+            }
           }
         }
       },
@@ -4063,19 +4148,34 @@
           }
         }
       },
-      "ToggleRouteActiveBody": {
+      "AddTimeWindowBody": {
         "type": "object",
         "required": [
-          "isActive"
+          "startTime",
+          "endTime",
+          "days"
         ],
         "properties": {
-          "isActive": {
-            "type": "boolean"
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone the window was configured in (e.g. \"Europe/Madrid\"). Times stay UTC; this records which local time they came from so the backend can re-project them when the offset changes (DST)."
           }
         }
       },
-      "ApiSuccessRoute": {
-        "$ref": "#/components/schemas/Route"
+      "ApiSuccessRouteTimeWindow": {
+        "$ref": "#/components/schemas/RouteTimeWindow"
       },
       "ProposeAgentActionsBody": {
         "type": "object",
@@ -4680,13 +4780,18 @@
               },
               "alert": {
                 "type": "integer"
+              },
+              "pending": {
+                "type": "integer",
+                "description": "Never scanned yet; not in `alert` since 1.22.0"
               }
             },
             "required": [
               "total",
               "active",
               "inactive",
-              "alert"
+              "alert",
+              "pending"
             ]
           },
           "checkpoints": {
@@ -4872,6 +4977,10 @@
                     "lastProvisioningError": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "hasSignedKey": {
+                      "type": "boolean",
+                      "description": "The signed-URL key is initialised (since 1.23.0). Also present in `view=light`."
                     }
                   },
                   "required": [
@@ -5189,6 +5298,10 @@
               "lastProvisioningError": {
                 "type": "string",
                 "nullable": true
+              },
+              "hasSignedKey": {
+                "type": "boolean",
+                "description": "The signed-URL key is initialised (since 1.23.0). Also present in `view=light`."
               }
             },
             "required": [
@@ -5313,6 +5426,31 @@
           "code",
           "data",
           "error"
+        ]
+      },
+      "VerificationTypeNotCreatable": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "VERIFICATION_TYPE_NOT_CREATABLE"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "code"
         ]
       },
       "UpdateCheckpointBody": {
@@ -5525,6 +5663,10 @@
               "lastProvisioningError": {
                 "type": "string",
                 "nullable": true
+              },
+              "hasSignedKey": {
+                "type": "boolean",
+                "description": "The signed-URL key is initialised (since 1.23.0). Also present in `view=light`."
               }
             },
             "required": [
@@ -5646,6 +5788,24 @@
           "expiresAt",
           "checkpointCount",
           "pageCount"
+        ]
+      },
+      "EmailQrSheetResponse": {
+        "type": "object",
+        "properties": {
+          "checkpointCount": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "sentTo": {
+            "type": "string",
+            "description": "The address of the account the email went to, masked (a•••@example.com)."
+          }
+        },
+        "required": [
+          "checkpointCount",
+          "sentTo"
         ]
       },
       "AccessLogsListResponse": {
@@ -7259,6 +7419,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "isFirstLocation": {
+            "type": "boolean",
+            "description": "Only on create: whether this is the first location of the organization. Decided atomically with the insert: of two simultaneous creators, only one gets `true`."
           }
         },
         "required": [
@@ -7349,6 +7513,11 @@
                   "type": "string",
                   "nullable": true
                 },
+                "phoneNeedsReview": {
+                  "type": "boolean",
+                  "nullable": true,
+                  "description": "The stored phone is not in E.164 (it predates the validation, or cannot be read): ask for it again. Never send the guard access by WhatsApp while it is `true`. `null` when the visibility policy hides contact data."
+                },
                 "organizationId": {
                   "type": "string",
                   "format": "uuid"
@@ -7376,13 +7545,19 @@
                     "active",
                     "inactive",
                     "alert"
-                  ]
+                  ],
+                  "description": "By the last scan: `active` up to 3 days ago, `inactive` up to 7, `alert` longer ago or never. With `neverScanned` the guard is waiting for the first scan: do not present it as an alert."
+                },
+                "neverScanned": {
+                  "type": "boolean",
+                  "description": "The guard has not scanned any checkpoint yet; in a list filtered by `locationId`, none of that location (since 1.22.0)."
                 }
               },
               "required": [
                 "id",
                 "name",
                 "identifier",
+                "phoneNeedsReview",
                 "organizationId",
                 "createdAt",
                 "status"
@@ -7454,6 +7629,11 @@
             "type": "string",
             "nullable": true
           },
+          "phoneNeedsReview": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "The stored phone is not in E.164 (it predates the validation, or cannot be read): ask for it again. Never send the guard access by WhatsApp while it is `true`. `null` when the visibility policy hides contact data."
+          },
           "organizationId": {
             "type": "string",
             "format": "uuid"
@@ -7481,13 +7661,19 @@
               "active",
               "inactive",
               "alert"
-            ]
+            ],
+            "description": "By the last scan: `active` up to 3 days ago, `inactive` up to 7, `alert` longer ago or never. With `neverScanned` the guard is waiting for the first scan: do not present it as an alert."
+          },
+          "neverScanned": {
+            "type": "boolean",
+            "description": "The guard has not scanned any checkpoint yet; in a list filtered by `locationId`, none of that location (since 1.22.0)."
           }
         },
         "required": [
           "id",
           "name",
           "identifier",
+          "phoneNeedsReview",
           "organizationId",
           "createdAt",
           "status"
@@ -7716,6 +7902,10 @@
           },
           "totalPages": {
             "type": "integer"
+          },
+          "hasScheduledRoutes": {
+            "type": "boolean",
+            "description": "Some active, non-archived route of the organization (or of `locationId`, when sent) has a time window, whatever the page. Lets a client know whether \"a guard did not scan on time\" can happen without fetching every route."
           }
         }
       },
@@ -7746,43 +7936,64 @@
           }
         }
       },
-      "RouteTimeWindow": {
+      "Route": {
         "type": "object",
         "required": [
           "id",
-          "routeId",
-          "startTime",
-          "endTime",
-          "days"
+          "name",
+          "identifier",
+          "requiresOrderedScan",
+          "guardMode",
+          "scheduleMode",
+          "isActive",
+          "organizationId",
+          "locationId",
+          "createdAt",
+          "updatedAt"
         ],
         "properties": {
           "id": {
             "type": "string"
           },
-          "routeId": {
+          "name": {
             "type": "string"
           },
-          "startTime": {
+          "identifier": {
             "type": "string"
           },
-          "endTime": {
+          "requiresOrderedScan": {
+            "type": "boolean"
+          },
+          "guardMode": {
+            "$ref": "#/components/schemas/RouteGuardMode"
+          },
+          "scheduleMode": {
+            "$ref": "#/components/schemas/RouteScheduleMode"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "organizationId": {
             "type": "string"
           },
-          "days": {
-            "type": "array",
-            "items": {
-              "type": "integer"
-            }
+          "locationId": {
+            "type": "string"
           },
-          "timezone": {
-            "type": "string",
-            "nullable": true,
-            "description": "IANA timezone the window was configured in, or null for windows created before it was recorded. Clients must edit the schedule in THIS timezone, not in the timezone of whoever opens the form: sending back a different one would re-label the route and shift it on the next DST change."
-          },
-          "utcOffsetMinutes": {
+          "version": {
             "type": "integer",
+            "description": "Optimistic-concurrency counter. Send it back as `expectedVersion` on update."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
             "nullable": true,
-            "description": "Offset in minutes applied when the local times were converted to UTC, or null. Recorded so the backend can re-project the window when the offset changes (DST)."
+            "description": "When the route was archived because it has history; null while in use. An archived route is inactive and left out of lists unless `includeArchived=true`."
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
           }
         }
       },
@@ -7880,64 +8091,43 @@
           }
         }
       },
-      "Route": {
+      "RouteTimeWindow": {
         "type": "object",
         "required": [
           "id",
-          "name",
-          "identifier",
-          "requiresOrderedScan",
-          "guardMode",
-          "scheduleMode",
-          "isActive",
-          "organizationId",
-          "locationId",
-          "createdAt",
-          "updatedAt"
+          "routeId",
+          "startTime",
+          "endTime",
+          "days"
         ],
         "properties": {
           "id": {
             "type": "string"
           },
-          "name": {
+          "routeId": {
             "type": "string"
           },
-          "identifier": {
+          "startTime": {
             "type": "string"
           },
-          "requiresOrderedScan": {
-            "type": "boolean"
-          },
-          "guardMode": {
-            "$ref": "#/components/schemas/RouteGuardMode"
-          },
-          "scheduleMode": {
-            "$ref": "#/components/schemas/RouteScheduleMode"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "organizationId": {
+          "endTime": {
             "type": "string"
           },
-          "locationId": {
-            "type": "string"
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
           },
-          "version": {
-            "type": "integer",
-            "description": "Optimistic-concurrency counter. Send it back as `expectedVersion` on update."
-          },
-          "archivedAt": {
+          "timezone": {
             "type": "string",
-            "format": "date-time",
             "nullable": true,
-            "description": "When the route was archived because it has history; null while in use. An archived route is inactive and left out of lists unless `includeArchived=true`."
+            "description": "IANA timezone the window was configured in, or null for windows created before it was recorded. Clients must edit the schedule in THIS timezone, not in the timezone of whoever opens the form: sending back a different one would re-label the route and shift it on the next DST change."
           },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
+          "utcOffsetMinutes": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Offset in minutes applied when the local times were converted to UTC, or null. Recorded so the backend can re-project the window when the offset changes (DST)."
           }
         }
       },
@@ -8300,6 +8490,24 @@
                   "connectionType",
                   "connectionDownlink"
                 ]
+              },
+              "patrollerLocationMismatch": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pass",
+                      "fail",
+                      "skipped"
+                    ],
+                    "description": "Only `fail` is recorded: the patroller who made the scan is not assigned to the location of the checkpoint. The scan is flagged for review, never rejected. The rule is not stored when the patroller is assigned."
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "description": "Patroller ↔ location assignment check. Present only when it failed; it carries no further data (compare the patroller assignments with the location of the checkpoint)."
               }
             },
             "required": [
@@ -8322,6 +8530,48 @@
           },
           "redacted": {
             "type": "boolean"
+          },
+          "isOwnTest": {
+            "type": "boolean"
+          },
+          "checkpointId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          },
+          "checkpointCoordinates": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "latitude",
+              "longitude"
+            ]
+          },
+          "gpsLimitMeters": {
+            "type": "number",
+            "nullable": true
+          },
+          "receivedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "verificationType": {
+            "type": "string",
+            "nullable": true
+          },
+          "repeatOf": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
           }
         },
         "required": [
@@ -8335,7 +8585,8 @@
           "fraudFlags",
           "validationStatus",
           "validationReason",
-          "redacted"
+          "redacted",
+          "isOwnTest"
         ]
       },
       "RouteRound": {
