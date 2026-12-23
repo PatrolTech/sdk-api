@@ -94,8 +94,10 @@ export async function openApiSession(
 }
 
 /**
- * Later, when the access token expires: trade the refresh token for a new pair. Store both; the
- * refresh token you sent is no longer the one to use.
+ * Later, when the access token expires: trade the refresh token for a new pair, and store both.
+ * A refresh token works once. Sending it again looks like theft: PatrolTech ends the connection and
+ * the user has to authorize it again. So never refresh the same user twice at once (use a lock if
+ * you have several processes) and save the new token before using it.
  */
 export async function refreshTokens(
   clientId: string,
@@ -109,7 +111,7 @@ export async function refreshTokens(
   return { accessToken: response.data.access_token, refreshToken: response.data.refresh_token };
 }
 
-/** When the user disconnects your integration: revoke the grant and delete the stored tokens. */
+/** When the user disconnects your integration: revoke the refresh token and delete what you stored. */
 export async function disconnect(clientId: string, refreshToken: string): Promise<void> {
   await revokeOAuthToken(
     { token: refreshToken, token_type_hint: 'refresh_token', client_id: clientId },

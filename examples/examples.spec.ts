@@ -165,7 +165,7 @@ describe('session.ts', () => {
     valid = 'session-2';
     await threeAtOnce();
     expect(opened).toBe(2);
-    expect(calls.at(-1)?.bearer).toBe('session-2');
+    expect(calls[calls.length - 1].bearer).toBe('session-2');
   });
 
   it('tries again after a failed attempt to open the session', async () => {

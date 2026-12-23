@@ -27,7 +27,7 @@ PatrolTech uses the OAuth authorization code flow with PKCE (S256) and public cl
 
 1. **Register your client** once with dynamic client registration (`registerOAuthClient`, RFC 7591), or use the URL of a Client ID Metadata Document as `client_id`.
 2. **Send the user to the consent screen** built with `getStartOAuthAuthorizationUrl`. Scopes: `read`, `write`. PatrolTech redirects back to your `redirect_uri` with `code` and `state`; check that `state` is the one you sent.
-3. **Exchange the code** for an access and refresh token with `requestOAuthToken` (`grant_type: 'authorization_code'`). Rotate them later with `grant_type: 'refresh_token'`; revoke them with `revokeOAuthToken`.
+3. **Exchange the code** for an access and refresh token with `requestOAuthToken` (`grant_type: 'authorization_code'`). Rotate them later with `grant_type: 'refresh_token'`; revoke them with `revokeOAuthToken`. Each refresh token works once: using it again, for example from two processes at the same time, ends the connection and the user has to authorize it again.
 4. **Open an API session**: `createOAuthAgentSession`, called with the OAuth access token as Bearer, returns a short-lived `token` (and `expires_at`) for the `/api/*` endpoints. Open a new one before it expires.
 
 The whole flow, including refreshing and revoking, is in [`examples/oauth.ts`](./examples/oauth.ts). What a session can do is decided by the API: the user's role in the organization and the scopes they granted. The SDK grants no access by itself.
